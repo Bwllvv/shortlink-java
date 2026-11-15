@@ -1,0 +1,9 @@
+/target/
+/data/
+/.profiles/
+.idea/
+*.iml
+*.uuid
+*.db
+*.db.lock
+.DS_Store
