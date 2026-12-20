@@ -262,3 +262,21 @@ java -jar target/shortlink.jar help      # проверка запуска JAR
 
 Для сдачи: опубликуйте этот каталог как отдельный публичный репозиторий,
 дождитесь зелёного Java CI и отправьте ссылку на корень репозитория в форму задания.
+
+## Docker и GitHub Container Registry
+
+На push в main или ручном запуске из main после verify job publish собирает
+образ Linux amd64 с тегом sha- и полным SHA коммита, отправляет его в GHCR,
+затем скачивает заново и проверяет HTTP. На PR работает только проверка.
+Для запуска из соответствующего коммита выполните:
+
+```sh
+IMAGE=ghcr.io/bwllvv/shortlink-java:sha-$(git rev-parse HEAD)
+docker pull --platform linux/amd64 "$IMAGE"
+docker run -d --platform linux/amd64 --name shortlink -p 127.0.0.1:8080:8080 -v shortlink-data:/app/data "$IMAGE"
+curl -fsS http://127.0.0.1:8080/healthz
+docker stop shortlink
+docker rm shortlink
+```
+
+Для локальной сборки используйте `docker build -t shortlink:local .`.

@@ -41,3 +41,27 @@ jobs:
             target/site/jacoco/
           retention-days: 14
           if-no-files-found: error
+
+  publish:
+    needs: verify
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/bwllvv/shortlink-java:sha-${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - run: docker build -t "$IMAGE" .
+      - run: docker push "$IMAGE"
+      - run: |
+          docker image rm "$IMAGE"
+          docker pull "$IMAGE"
+          docker run -d -p 127.0.0.1:8080:8080 "$IMAGE"
+          curl -fsS --retry 10 --retry-connrefused http://127.0.0.1:8080/healthz
