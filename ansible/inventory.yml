@@ -1,0 +1,5 @@
+all:
+  hosts:
+    shortlink:
+      ansible_host: "{{ lookup('env', 'DEPLOY_HOST') }}"
+      ansible_user: "{{ lookup('env', 'DEPLOY_USER') }}"

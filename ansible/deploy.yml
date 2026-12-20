@@ -1,0 +1,28 @@
+- name: Deploy Shortlink
+  hosts: shortlink
+  gather_facts: false
+  tasks:
+    - name: Ensure persistent storage exists
+      community.docker.docker_volume:
+        name: shortlink-course-data
+
+    - name: Run the tested image
+      community.docker.docker_container:
+        name: shortlink-course
+        image: "{{ lookup('env', 'DEPLOY_IMAGE') }}"
+        pull: missing
+        restart_policy: unless-stopped
+        state: started
+        published_ports:
+          - "127.0.0.1:18080:8080"
+        volumes:
+          - shortlink-course-data:/app/data
+
+    - name: Verify HTTP response on the target
+      ansible.builtin.uri:
+        url: http://127.0.0.1:18080/healthz
+        return_content: true
+      register: health
+      until: health.status == 200 and health.content | trim == 'OK'
+      retries: 15
+      delay: 2

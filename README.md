@@ -265,15 +265,15 @@ java -jar target/shortlink.jar help      # проверка запуска JAR
 
 ## Docker и GitHub Container Registry
 
-На push в main или ручном запуске из main после verify job publish собирает
-образ Linux amd64 с тегом sha- и полным SHA коммита, отправляет его в GHCR,
-затем скачивает заново и проверяет HTTP. На PR работает только проверка.
+На push в main или ручном запуске из main после verify job image собирает
+образ Linux arm64 с тегом sha- и полным SHA коммита, отправляет его в GHCR,
+перед публикацией проверяет HTTP и сценарий E2E. На PR работает только проверка.
 Для запуска из соответствующего коммита выполните:
 
 ```sh
 IMAGE=ghcr.io/bwllvv/shortlink-java:sha-$(git rev-parse HEAD)
-docker pull --platform linux/amd64 "$IMAGE"
-docker run -d --platform linux/amd64 --name shortlink -p 127.0.0.1:8080:8080 -v shortlink-data:/app/data "$IMAGE"
+docker pull --platform linux/arm64 "$IMAGE"
+docker run -d --platform linux/arm64 --name shortlink -p 127.0.0.1:8080:8080 -v shortlink-data:/app/data "$IMAGE"
 curl -fsS http://127.0.0.1:8080/healthz
 docker stop shortlink
 docker rm shortlink
