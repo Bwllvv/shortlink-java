@@ -1,7 +1,44 @@
 - name: Deploy Shortlink
   hosts: shortlink
   gather_facts: false
+  vars:
+    release: "{{ lookup('env', 'DEPLOY_IMAGE') }}"
+    expected_id: "{{ lookup('env', 'IMAGE_ID') }}"
   tasks:
+    - name: Check local release
+      community.docker.docker_image_info:
+        name: "{{ release }}"
+      register: current
+
+    - name: Transfer published release to offline VM
+      when: not current.images or current.images[0].Id != expected_id
+      block:
+        - name: Allocate temporary archive
+          ansible.builtin.tempfile:
+            state: file
+          register: archive
+        - name: Copy release from this workflow
+          ansible.builtin.copy:
+            src: "{{ playbook_dir }}/../release.tar.gz"
+            dest: "{{ archive.path }}"
+            mode: '0600'
+        - name: Import release
+          ansible.builtin.command:
+            argv: [docker, load, --input, "{{ archive.path }}"]
+          changed_when: true
+      always:
+        - name: Clean up temporary archive
+          ansible.builtin.file:
+            path: "{{ archive.path }}"
+            state: absent
+          when: archive.path is defined
+
+    - name: Verify image identity before starting
+      community.docker.docker_image_info:
+        name: "{{ release }}"
+      register: imported
+      failed_when: not imported.images or imported.images[0].Id != expected_id
+
     - name: Ensure persistent storage exists
       community.docker.docker_volume:
         name: shortlink-course-data
@@ -10,7 +47,7 @@
       community.docker.docker_container:
         name: shortlink-course
         image: "{{ lookup('env', 'DEPLOY_IMAGE') }}"
-        pull: missing
+        pull: never
         restart_policy: unless-stopped
         state: started
         published_ports:

@@ -66,7 +66,7 @@ jobs:
     env:
       IMAGE: ghcr.io/bwllvv/shortlink-java:sha-${{ github.sha }}
     outputs:
-      digest: ${{ steps.publish.outputs.digest }}
+      image_id: ${{ steps.publish.outputs.image_id }}
     steps:
       - uses: actions/checkout@v4
       - run: docker build -t "$IMAGE" .
@@ -91,7 +91,20 @@ jobs:
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         run: |
           docker push "$IMAGE"
-          echo "digest=$(docker inspect --format '{{index .RepoDigests 0}}' "$IMAGE")" >> "$GITHUB_OUTPUT"
+          ref=$(docker inspect --format '{{index .RepoDigests 0}}' "$IMAGE")
+          docker pull "$ref"
+          id=$(docker inspect --format '{{.Id}}' "$ref")
+          test "$id" = "$(docker inspect --format '{{.Id}}' "$IMAGE")"
+          echo "image_id=$id" >> "$GITHUB_OUTPUT"
+          docker save "$IMAGE" | gzip -1 > release.tar.gz
+      - uses: actions/upload-artifact@v4
+        if: steps.publish.outputs.image_id != ''
+        with:
+          name: arm64-release
+          path: release.tar.gz
+          compression-level: 0
+          retention-days: 1
+          overwrite: true
 
   deploy:
     needs: image
@@ -103,11 +116,15 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: arm64-release
       - name: Deploy and verify convergence
         env:
           DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
           DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
-          DEPLOY_IMAGE: ${{ needs.image.outputs.digest }}
+          DEPLOY_IMAGE: ghcr.io/bwllvv/shortlink-java:sha-${{ github.sha }}
+          IMAGE_ID: ${{ needs.image.outputs.image_id }}
           SSH_KEY: ${{ secrets.SSH_KEY }}
           KNOWN_HOSTS: ${{ secrets.KNOWN_HOSTS }}
         shell: bash
