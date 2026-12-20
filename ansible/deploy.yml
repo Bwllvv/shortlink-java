@@ -10,8 +10,16 @@
         name: "{{ release }}"
       register: current
 
+    - name: Read Docker config digest across storage backends
+      ansible.builtin.script:
+        cmd: "files/image_config.py {{ release | quote }}"
+        executable: python3
+      register: local_config
+      changed_when: false
+      when: current.images | length > 0
+
     - name: Transfer published release to offline VM
-      when: not current.images or current.images[0].Id != expected_id
+      when: local_config.stdout | default('') | trim != expected_id
       block:
         - name: Allocate temporary archive
           ansible.builtin.tempfile:
@@ -26,18 +34,19 @@
           ansible.builtin.command:
             argv: [docker, load, --input, "{{ archive.path }}"]
           changed_when: true
+        - name: Verify imported config against the tested GHCR image
+          ansible.builtin.script:
+            cmd: "files/image_config.py {{ release | quote }}"
+            executable: python3
+          register: imported
+          changed_when: false
+          failed_when: imported.rc != 0 or imported.stdout | trim != expected_id
       always:
         - name: Clean up temporary archive
           ansible.builtin.file:
             path: "{{ archive.path }}"
             state: absent
           when: archive.path is defined
-
-    - name: Verify image identity before starting
-      community.docker.docker_image_info:
-        name: "{{ release }}"
-      register: imported
-      failed_when: not imported.images or imported.images[0].Id != expected_id
 
     - name: Ensure persistent storage exists
       community.docker.docker_volume:

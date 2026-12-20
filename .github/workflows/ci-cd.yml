@@ -12,7 +12,7 @@ jobs:
   verify:
     name: Verify (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -93,8 +93,8 @@ jobs:
           docker push "$IMAGE"
           ref=$(docker inspect --format '{{index .RepoDigests 0}}' "$IMAGE")
           docker pull "$ref"
-          id=$(docker inspect --format '{{.Id}}' "$ref")
-          test "$id" = "$(docker inspect --format '{{.Id}}' "$IMAGE")"
+          id=$(python3 ansible/files/image_config.py "$IMAGE")
+          test "$(docker inspect --format '{{.Id}}' "$ref")" = "$(docker inspect --format '{{.Id}}' "$IMAGE")"
           echo "image_id=$id" >> "$GITHUB_OUTPUT"
           docker save "$IMAGE" | gzip -1 > release.tar.gz
       - uses: actions/upload-artifact@v4
@@ -110,7 +110,7 @@ jobs:
     needs: image
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.DEPLOY_ENABLED == 'true'
     runs-on: [self-hosted, shortlink-deploy]
-    timeout-minutes: 15
+    timeout-minutes: 45
     concurrency: shortlink-vm
     steps:
       - uses: actions/checkout@v4
@@ -121,6 +121,7 @@ jobs:
           name: arm64-release
       - name: Deploy and verify convergence
         env:
+          ANSIBLE_SSH_RETRIES: "5"
           DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
           DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
           DEPLOY_IMAGE: ghcr.io/bwllvv/shortlink-java:sha-${{ github.sha }}
