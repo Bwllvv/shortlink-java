@@ -64,4 +64,4 @@ jobs:
           docker image rm "$IMAGE"
           docker pull "$IMAGE"
           docker run -d -p 127.0.0.1:8080:8080 "$IMAGE"
-          curl -fsS --retry 10 --retry-connrefused http://127.0.0.1:8080/healthz
+          curl -fsS --retry 10 --retry-all-errors --retry-delay 2 http://127.0.0.1:8080/healthz
