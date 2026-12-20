@@ -67,6 +67,8 @@ jobs:
       IMAGE: ghcr.io/bwllvv/shortlink-java:sha-${{ github.sha }}
     outputs:
       image_id: ${{ steps.publish.outputs.image_id }}
+      artifact_id: ${{ steps.archive.outputs.artifact-id }}
+      artifact_sha: ${{ steps.archive.outputs.artifact-digest }}
     steps:
       - uses: actions/checkout@v4
       - run: docker build -t "$IMAGE" .
@@ -98,6 +100,7 @@ jobs:
           echo "image_id=$id" >> "$GITHUB_OUTPUT"
           docker save "$IMAGE" | gzip -1 > release.tar.gz
       - uses: actions/upload-artifact@v4
+        id: archive
         if: steps.publish.outputs.image_id != ''
         with:
           name: arm64-release
@@ -112,13 +115,19 @@ jobs:
     runs-on: [self-hosted, shortlink-deploy]
     timeout-minutes: 45
     concurrency: shortlink-vm
+    permissions:
+      contents: read
+      actions: read
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - uses: actions/download-artifact@v4
-        with:
-          name: arm64-release
+      - name: Download and verify this run's artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT_ID: ${{ needs.image.outputs.artifact_id }}
+          ARTIFACT_SHA: ${{ needs.image.outputs.artifact_sha }}
+        run: python3 ci/download.py
       - name: Verify and extract release before SSH transfer
         run: gzip -d release.tar.gz
       - name: Deploy and verify convergence
